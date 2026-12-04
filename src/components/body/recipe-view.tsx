@@ -1,6 +1,6 @@
 "use client";
 
-import { Pencil } from "lucide-react";
+import { ExternalLink, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Chip } from "@/components/ui/tabs";
@@ -12,6 +12,14 @@ function steps(method: string | null) {
     .split(/\r?\n/)
     .map((l) => l.replace(/^\s*(?:\d+[.)]|[-*•])\s*/, "").trim())
     .filter(Boolean);
+}
+
+function sourceName(url: string) {
+  try {
+    return new URL(url).hostname.replace(/^(www|m|vm)\./, "");
+  } catch {
+    return "link";
+  }
 }
 
 /** Read-only recipe: ingredients and numbered method, in one tap. */
@@ -28,6 +36,15 @@ export function RecipeView({ recipe, onClose, onEdit }: { recipe: Recipe | null;
             </span>
             {recipe.minutes ? <span>· {recipe.minutes} min</span> : null}
             {recipe.protein_g ? <span>· {recipe.protein_g}g protein</span> : null}
+            {recipe.source_url ? (
+              <span>
+                ·{" "}
+                <a href={recipe.source_url} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex items-center gap-1 underline underline-offset-4 hover:text-ink">
+                  {sourceName(recipe.source_url)}
+                  <ExternalLink size={12} aria-hidden />
+                </a>
+              </span>
+            ) : null}
           </p>
           <div className="grid grid-cols-1 gap-6 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
             <section aria-label="Ingredients">

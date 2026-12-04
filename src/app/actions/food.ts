@@ -19,6 +19,7 @@ const recipeSchema = z.object({
     .array(z.object({ name: z.string().trim().max(80), qty: z.string().trim().max(20), unit: z.string().trim().max(20) }))
     .max(60),
   method: z.string().max(10000).nullable(),
+  sourceUrl: z.string().max(2000).regex(/^https?:\/\//, "That source link isn't a web address.").nullable().optional(),
 });
 
 export async function saveRecipe(input: z.input<typeof recipeSchema>): Promise<ActionResult<{ id: string }>> {
@@ -35,6 +36,7 @@ export async function saveRecipe(input: z.input<typeof recipeSchema>): Promise<A
     protein_g: r.proteinG,
     ingredients: r.ingredients.filter((i) => i.name),
     method: r.method?.trim() || null,
+    ...(r.sourceUrl !== undefined ? { source_url: r.sourceUrl } : {}),
   };
   const res = r.id
     ? await v.supabase.from("recipes").update(row).eq("id", r.id).select("id").single()

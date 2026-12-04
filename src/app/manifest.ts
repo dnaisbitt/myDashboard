@@ -17,11 +17,14 @@ export default function manifest(): MetadataRoute.Manifest {
       { src: "/icons/maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
     ],
     shortcuts: [{ name: "Capture", url: "/?capture=1" }],
-    // Android: long-press a message in WhatsApp (or any app) → Share → LifeOS.
+    // Android: Share → LifeOS from WhatsApp, a browser, TikTok, or the gallery (screenshots).
+    // POST so images can come too: the service worker (public/sw.js) catches it, parks any
+    // image and redirects to /share; /share-target/route.ts handles it if the worker isn't running.
     share_target: {
-      action: "/share",
-      method: "GET",
-      params: { title: "title", text: "text", url: "url" },
+      action: "/share-target",
+      method: "POST",
+      enctype: "multipart/form-data",
+      params: { title: "title", text: "text", url: "url", files: [{ name: "image", accept: ["image/*"] }] },
     },
   };
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUp, CalendarPlus, ListPlus, MessageSquareText, RotateCcw, Sparkles, Square, X } from "lucide-react";
+import { ArrowUp, CalendarPlus, CookingPot, ListPlus, MessageSquareText, RotateCcw, Sparkles, Square, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { saveEvent } from "@/app/actions/events";
@@ -219,6 +219,14 @@ function Chat({ tz, onClose }: { tz: string; onClose: () => void }) {
               >
                 <MessageSquareText size={14} aria-hidden />
                 Add dates from a message (e.g. WhatsApp)
+              </Link>
+              <Link
+                href="/body/recipes?import=1"
+                onClick={onClose}
+                className="flex min-h-10 items-center gap-2 py-2 text-left text-small text-ink-2 transition-colors hover:text-ink"
+              >
+                <CookingPot size={14} aria-hidden />
+                Import a recipe from a link or screenshot
               </Link>
               <button
                 type="button"

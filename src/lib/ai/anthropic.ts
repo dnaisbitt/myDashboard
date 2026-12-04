@@ -29,7 +29,17 @@ export function createAnthropicProvider(model: string, opts: { fetch?: typeof fe
       { type: "text" as const, text: req.system.rules },
       { type: "text" as const, text: req.system.context },
     ],
-    messages: req.messages.map((m) => ({ role: m.role, content: m.content })),
+    messages: req.messages.map((m) => ({
+      role: m.role,
+      content:
+        typeof m.content === "string"
+          ? m.content
+          : m.content.map((p) =>
+              p.type === "text"
+                ? { type: "text" as const, text: p.text }
+                : { type: "image" as const, source: { type: "base64" as const, media_type: p.mediaType, data: p.data } },
+            ),
+    })),
     output_config: {
       effort: req.effort,
       ...(req.jsonSchema ? { format: { type: "json_schema" as const, schema: req.jsonSchema } } : {}),

@@ -6,7 +6,9 @@ import type { TokenUsage } from "./pricing";
  * sits behind it; nothing else in the app talks to a model provider directly.
  * Server-only: API keys live in server environment variables and never reach the browser.
  */
-export type AiMessage = { role: "user" | "assistant"; content: string };
+export type AiImage = { type: "image"; mediaType: "image/jpeg" | "image/png" | "image/webp" | "image/gif"; data: string };
+/** Text, or (user turns only) text plus images, e.g. a screenshot of a recipe. */
+export type AiMessage = { role: "user" | "assistant"; content: string | Array<{ type: "text"; text: string } | AiImage> };
 
 export type AiRequest = {
   /** Stable instructions first (cache-friendly), then the volatile data snapshot. */

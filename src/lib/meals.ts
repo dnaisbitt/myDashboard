@@ -11,10 +11,12 @@ export type Recipe = {
   ingredients: Ingredient[];
   method: string | null;
   protein_g: number | null;
+  /** Where it was imported from, if anywhere. */
+  source_url?: string | null;
 };
 export type MealPlanRow = { id: string; on_date: string; recipe_id: string | null; note: string | null };
 
-export const RECIPE_COLUMNS = "id,title,status,portions,minutes,ingredients,method,protein_g";
+export const RECIPE_COLUMNS = "id,title,status,portions,minutes,ingredients,method,protein_g,source_url";
 export const RECIPE_STATUS_LABEL: Record<Recipe["status"], string> = { staple: "Staple", want_to_try: "Want to try", cooked: "Cooked it" };
 
 export type PlannedDay = {

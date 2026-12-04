@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus, X } from "lucide-react";
+import { Link2, Plus, X } from "lucide-react";
 import { useEffect, useRef, useState, useTransition, type KeyboardEvent } from "react";
 import { deleteRecipe, saveRecipe } from "@/app/actions/food";
 import { Button, IconButton } from "@/components/ui/button";
@@ -10,13 +10,18 @@ import { EmptyState } from "@/components/ui/misc";
 import { Chip, ViewTabs } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
 import { RECIPE_STATUS_LABEL, type Ingredient, type Recipe } from "@/lib/meals";
+import type { RecipeDraft } from "@/lib/recipe-import";
+import { RecipeImport } from "./recipe-import";
 import { RecipeView } from "./recipe-view";
 
 type Filter = "all" | Recipe["status"] | "quick";
+type Imported = { draft: RecipeDraft; notes: string[] };
+type Editing = Recipe | "new" | Imported | null;
 
-export function Recipes({ recipes }: { recipes: Recipe[] }) {
+export function Recipes({ recipes, ai, openImport = false }: { recipes: Recipe[]; ai: { ready: boolean; message: string }; openImport?: boolean }) {
   const [viewing, setViewing] = useState<Recipe | null>(null);
-  const [editing, setEditing] = useState<Recipe | "new" | null>(null);
+  const [editing, setEditing] = useState<Editing>(null);
+  const [importing, setImporting] = useState(openImport);
   const [filter, setFilter] = useState<Filter>("all");
   const shown = recipes.filter((r) => (filter === "all" ? true : filter === "quick" ? (r.minutes ?? 99) <= 20 : r.status === filter));
 
@@ -35,7 +40,11 @@ export function Recipes({ recipes }: { recipes: Recipe[] }) {
             { value: "quick", label: "Quick (≤20 min)" },
           ]}
         />
-        <Button variant="primary" size="sm" className="ml-auto" onClick={() => setEditing("new")}>
+        <Button size="sm" className="ml-auto" onClick={() => setImporting(true)}>
+          <Link2 size={14} aria-hidden />
+          Import
+        </Button>
+        <Button variant="primary" size="sm" onClick={() => setEditing("new")}>
           <Plus size={14} aria-hidden />
           New recipe
         </Button>
@@ -77,15 +86,29 @@ export function Recipes({ recipes }: { recipes: Recipe[] }) {
         }}
       />
       <RecipeDialog value={editing} onClose={() => setEditing(null)} />
+      <Dialog open={importing} onClose={() => setImporting(false)} title="Import a recipe">
+        {importing ? (
+          <RecipeImport
+            ai={ai}
+            onDraft={(draft, notes) => {
+              setImporting(false);
+              setEditing({ draft, notes });
+            }}
+          />
+        ) : null}
+      </Dialog>
     </div>
   );
 }
 
-export function RecipeDialog({ value, onClose }: { value: Recipe | "new" | null; onClose: () => void }) {
-  const r = value && value !== "new" ? value : undefined;
+const isImported = (v: Editing): v is Imported => Boolean(v && typeof v === "object" && "draft" in v);
+
+export function RecipeDialog({ value, onClose }: { value: Editing; onClose: () => void }) {
+  const imported = isImported(value) ? value : undefined;
+  const r = value && value !== "new" && !imported ? (value as Recipe) : undefined;
   return (
-    <Dialog open={value !== null} onClose={onClose} title={r ? "Edit recipe" : "New recipe"}>
-      {value !== null ? <RecipeForm key={r?.id ?? "new"} recipe={r} onClose={onClose} /> : null}
+    <Dialog open={value !== null} onClose={onClose} title={r ? "Edit recipe" : imported ? "Check the imported recipe" : "New recipe"}>
+      {value !== null ? <RecipeForm key={r?.id ?? (imported ? "import" : "new")} recipe={r} imported={imported} onClose={onClose} /> : null}
     </Dialog>
   );
 }
@@ -93,14 +116,16 @@ export function RecipeDialog({ value, onClose }: { value: Recipe | "new" | null;
 const FIELDS = ["name", "qty", "unit"] as const;
 const blank = (): Ingredient => ({ name: "", qty: "", unit: "" });
 
-function RecipeForm({ recipe, onClose }: { recipe?: Recipe; onClose: () => void }) {
-  const [title, setTitle] = useState(recipe?.title ?? "");
+export function RecipeForm({ recipe, imported, onClose }: { recipe?: Recipe; imported?: Imported; onClose: () => void }) {
+  const d = imported?.draft;
+  const [title, setTitle] = useState(recipe?.title ?? d?.title ?? "");
   const [status, setStatus] = useState<Recipe["status"]>(recipe?.status ?? "want_to_try");
-  const [portions, setPortions] = useState(recipe?.portions ?? 2);
-  const [minutes, setMinutes] = useState(recipe?.minutes ? String(recipe.minutes) : "");
-  const [protein, setProtein] = useState(recipe?.protein_g ? String(recipe.protein_g) : "");
-  const [ings, setIngs] = useState<Ingredient[]>(recipe?.ingredients.length ? recipe.ingredients : [blank()]);
-  const [method, setMethod] = useState(recipe?.method ?? "");
+  const [portions, setPortions] = useState(recipe?.portions ?? d?.portions ?? 2);
+  const [minutes, setMinutes] = useState(String(recipe?.minutes ?? d?.minutes ?? "") || "");
+  const initialProtein = String(recipe?.protein_g ?? d?.proteinG ?? "") || "";
+  const [protein, setProtein] = useState(initialProtein);
+  const [ings, setIngs] = useState<Ingredient[]>(recipe?.ingredients.length ? recipe.ingredients : d?.ingredients.length ? d.ingredients : [blank()]);
+  const [method, setMethod] = useState(recipe?.method ?? d?.method ?? "");
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [pending, start] = useTransition();
@@ -165,6 +190,7 @@ function RecipeForm({ recipe, onClose }: { recipe?: Recipe; onClose: () => void 
             proteinG: protein ? Number(protein) : null,
             ingredients: ings.filter((i) => i.name.trim()),
             method: method || null,
+            ...(d ? { sourceUrl: d.sourceUrl } : {}),
           });
           if (!r.ok) return setError(r.error);
           notify("Recipe saved");
@@ -172,7 +198,17 @@ function RecipeForm({ recipe, onClose }: { recipe?: Recipe; onClose: () => void 
         });
       }}
     >
-      <Field label="Name">{(id) => <Input id={id} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} required autoFocus />}</Field>
+      {imported?.notes.length ? (
+        <div className="rounded-sm border border-rule px-3 py-2.5 text-small">
+          <p className="font-medium">Check before saving</p>
+          <ul className="mt-1 list-disc pl-4 text-ink-2">
+            {imported.notes.map((n) => (
+              <li key={n}>{n}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      <Field label="Name">{(id) => <Input id={id} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} required autoFocus={!imported} />}</Field>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Field label="Status">
           {(id) => (
@@ -189,7 +225,9 @@ function RecipeForm({ recipe, onClose }: { recipe?: Recipe; onClose: () => void 
           {(id, d) => <Input id={id} aria-describedby={d} type="number" min={1} max={12} value={portions} onChange={(e) => setPortions(Math.max(1, Math.min(12, Number(e.target.value) || 1)))} />}
         </Field>
         <Field label="Minutes">{(id) => <Input id={id} inputMode="numeric" value={minutes} onChange={(e) => setMinutes(e.target.value.replace(/\D/g, ""))} />}</Field>
-        <Field label="Protein (g)">{(id) => <Input id={id} inputMode="numeric" value={protein} onChange={(e) => setProtein(e.target.value.replace(/\D/g, ""))} />}</Field>
+        <Field label="Protein (g)" hint={d?.proteinEstimated && protein && protein === initialProtein ? "Estimate, whole batch" : undefined}>
+          {(id, h) => <Input id={id} aria-describedby={h} inputMode="numeric" value={protein} onChange={(e) => setProtein(e.target.value.replace(/\D/g, ""))} />}
+        </Field>
       </div>
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-1.5 text-small font-medium">Ingredients</legend>

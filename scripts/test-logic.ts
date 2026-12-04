@@ -546,3 +546,59 @@ test("csv: skipped rows say why", () => {
   assert.match(r.reasons[1].reason, /amount “abc”/);
   assert.equal(r.reasons[1].line, 3);
 });
+
+// ---- Recipe import ----
+import { draftFromPageRecipe, isoDurationMinutes, isPrivateAddress, metaContent, pageText, recipeFromJsonLd, splitSharedLink } from "../src/lib/recipe-import";
+
+test("recipe import: reads a site's schema.org recipe, including @graph, sections and HTML in steps", () => {
+  const ld = {
+    "@context": "https://schema.org",
+    "@graph": [
+      { "@type": "WebPage", name: "Page" },
+      {
+        "@type": ["Recipe"],
+        name: "Chicken &amp; rice",
+        recipeYield: ["4", "4 servings"],
+        prepTime: "PT15M",
+        cookTime: "PT1H",
+        recipeIngredient: ["2 cups <b>rice</b>", "1 lb chicken thighs", ""],
+        recipeInstructions: [
+          { "@type": "HowToSection", name: "For the rice", itemListElement: [{ "@type": "HowToStep", text: "Rinse the rice." }] },
+          { "@type": "HowToStep", text: "Bake at 400&#176;F." },
+        ],
+        nutrition: { proteinContent: "32 g" },
+      },
+    ],
+  };
+  const html = `<html><head><script type="application/ld+json">not json</script><script type="application/ld+json">${JSON.stringify(ld)}</script></head></html>`;
+  const r = recipeFromJsonLd(html)!;
+  assert.equal(r.title, "Chicken & rice");
+  assert.equal(r.servings, 4);
+  assert.equal(r.minutes, 75);
+  assert.deepEqual(r.ingredients, ["2 cups rice", "1 lb chicken thighs"]);
+  assert.deepEqual(r.steps, ["For the rice:", "Rinse the rice.", "Bake at 400°F."]);
+  assert.equal(r.proteinPerServing, "32 g");
+  const d = draftFromPageRecipe(r, "https://example.com/r");
+  assert.equal(d.portions, 4);
+  assert.equal(d.ingredients[0].name, "2 cups rice");
+  assert.equal(d.method.split("\n").length, 3);
+  assert.equal(recipeFromJsonLd("<p>No recipe here</p>"), null);
+});
+
+test("recipe import: durations, meta tags, page text and shared links", () => {
+  assert.equal(isoDurationMinutes("PT1H15M"), 75);
+  assert.equal(isoDurationMinutes("P0DT0H40M"), 40);
+  assert.equal(isoDurationMinutes("PT0S"), null);
+  assert.equal(isoDurationMinutes("40 minutes"), null);
+  assert.equal(metaContent(`<meta content="Easy &amp; quick" property="og:description">`, "og:description"), "Easy & quick");
+  const t = pageText("<nav>Home</nav><h1>Pasta</h1><script>var x=1</script><p>Boil   water.</p>");
+  assert.equal(t, "Pasta\nBoil water.");
+  assert.deepEqual(splitSharedLink("Look at this https://vm.tiktok.com/ZMabc/ (so good)."), { url: "https://vm.tiktok.com/ZMabc/", rest: "Look at this (so good)." });
+  assert.deepEqual(splitSharedLink("no link"), { url: null, rest: "no link" });
+});
+
+test("recipe import: the fetcher refuses private and internal addresses", () => {
+  for (const ip of ["127.0.0.1", "10.1.2.3", "172.20.0.1", "192.168.1.1", "169.254.169.254", "100.64.0.1", "0.0.0.0", "::1", "fd00::1", "fe80::1", "::ffff:127.0.0.1"])
+    assert.equal(isPrivateAddress(ip), true, ip);
+  for (const ip of ["8.8.8.8", "151.101.1.1", "172.32.0.1", "2606:4700::1111"]) assert.equal(isPrivateAddress(ip), false, ip);
+});
